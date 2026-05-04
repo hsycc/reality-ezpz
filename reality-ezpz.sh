@@ -50,6 +50,7 @@ defaults[transport]=tcp
 defaults[domain]=www.google.com
 defaults[port]=443
 defaults[safenet]=OFF
+defaults[adblock]=ON
 defaults[warp]=OFF
 defaults[warp_license]=""
 defaults[warp_private_key]=""
@@ -77,6 +78,7 @@ config_items=(
   "server"
   "port"
   "safenet"
+  "adblock"
   "warp"
   "warp_license"
   "warp_private_key"
@@ -116,6 +118,7 @@ function show_help {
   echo "  -r  --restart             Restart services"
   echo "  -u, --uninstall           Uninstall reality"
   echo "      --enable-safenet <true|false> Enable or disable safenet (blocking malware and adult content)"
+  echo "      --enable-adblock <true|false> Enable or disable adblocking rules (default: ${defaults[adblock]})"
   echo "      --port <port>         Server port (default: ${defaults[port]})"
   echo "      --enable-warp <true|false> Enable or disable Cloudflare warp"
   echo "      --warp-license <warp-license> Add Cloudflare warp+ license"
@@ -139,7 +142,7 @@ function show_help {
 
 function parse_args {
   local opts
-  opts=$(getopt -o t:d:ruc:mh --long transport:,domain:,server:,regenerate,default,restart,uninstall,enable-safenet:,port:,warp-license:,enable-warp:,core:,security:,menu,show-server-config,add-user:,list-users,show-user:,delete-user:,backup,restore:,backup-password:,enable-tgbot:,tgbot-token:,tgbot-admins:,help -- "$@")
+  opts=$(getopt -o t:d:ruc:mh --long transport:,domain:,server:,regenerate,default,restart,uninstall,enable-safenet:,enable-adblock:,port:,warp-license:,enable-warp:,core:,security:,menu,show-server-config,add-user:,list-users,show-user:,delete-user:,backup,restore:,backup-password:,enable-tgbot:,tgbot-token:,tgbot-admins:,help -- "$@")
   if [[ $? -ne 0 ]]; then
     return 1
   fi
@@ -202,6 +205,19 @@ function parse_args {
             ;;
         esac
         ;;
+      --enable-adblock)
+        case "$2" in
+          true|false)
+            $2 && args[adblock]=ON || args[adblock]=OFF
+            shift 2
+            ;;
+          *)
+            echo "Invalid adblock option: $2"
+            return 1
+            ;;
+        esac
+        ;;
+
       --enable-warp)
         case "$2" in
           true|false)
@@ -547,6 +563,7 @@ function build_config {
       config["${item}"]="${defaults[${item}]}"
     fi
   done
+
   if [[ ${args[default]} == true ]]; then
     restore_defaults
     return 0
@@ -1219,7 +1236,7 @@ function generate_engine_config {
     fi )
       {
         "rule_set": [
-          "block",
+          $([[ ${config[adblock]} == ON ]] && echo '"block",' || true)
           "geoip-private",
           "geosite-private"
           $([[ ${config[safenet]} == ON ]] && echo ',"nsfw"' || true)
@@ -1873,13 +1890,14 @@ function configuration_menu {
       "5" "Security" \
       "6" "Port" \
       "7" "Safe Internet" \
-      "8" "WARP" \
-      "9" "Telegram Bot" \
-      "10" "Restart Services" \
-      "11" "Regenerate Keys" \
-      "12" "Restore Defaults" \
-      "13" "Create Backup" \
-      "14" "Restore Backup" \
+      "8" "Adblock" \
+      "9" "WARP" \
+      "10" "Telegram Bot" \
+      "11" "Restart Services" \
+      "12" "Regenerate Keys" \
+      "13" "Restore Defaults" \
+      "14" "Create Backup" \
+      "15" "Restore Backup" \
       3>&1 1>&2 2>&3)
     if [[ $? -ne 0 ]]; then
       break
@@ -1907,24 +1925,27 @@ function configuration_menu {
         config_safenet_menu
         ;;
       8 )
-        config_warp_menu
+        config_adblock_menu
         ;;
       9 )
-        config_tgbot_menu
+        config_warp_menu
         ;;
       10 )
-        restart_menu
+        config_tgbot_menu
         ;;
       11 )
-        regenerate_menu
+        restart_menu
         ;;
       12 )
-        restore_defaults_menu
+        regenerate_menu
         ;;
       13 )
-        backup_menu
+        restore_defaults_menu
         ;;
       14 )
+        backup_menu
+        ;;
+      15 )
         restore_backup_menu
         ;;
     esac
@@ -2145,6 +2166,21 @@ function config_safenet_menu {
   config[safenet]=$([[ $safenet == 'Enable' ]] && echo ON || echo OFF)
   update_config_file
 }
+
+function config_adblock_menu {
+  local adblock
+  adblock=$(whiptail --clear --backtitle "$BACKTITLE" --title "Adblock" \
+    --radiolist --noitem "Enable blocking ads and malware" $HEIGHT $WIDTH $CHOICE_HEIGHT \
+    "Enable" "$([[ "${config[adblock]}" == 'ON' ]] && echo 'on' || echo 'off')" \
+    "Disable" "$([[ "${config[adblock]}" == 'OFF' ]] && echo 'on' || echo 'off')" \
+    3>&1 1>&2 2>&3)
+  if [[ $? -ne 0 ]]; then
+    return
+  fi
+  config[adblock]=$([[ $adblock == 'Enable' ]] && echo ON || echo OFF)
+  update_config_file
+}
+
 
 function config_warp_menu {
   local warp
